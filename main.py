@@ -249,9 +249,14 @@ def main(page: ft.Page):
                 metric("Asset value", money(asset_total), ft.Icons.CURRENCY_BITCOIN, BLUE, col={"xs":6,"sm":3}),
                 metric("Cash moved in", money(reserve_in-reserve_out), ft.Icons.SAVINGS, GREEN, col={"xs":6,"sm":3})
             ], spacing=10),
-            ft.Row([ft.FilledButton("Add asset", icon=ft.Icons.ADD, on_click=lambda e: add_asset_dialog(), style=ft.ButtonStyle(bgcolor=BLUE, color="white"), expand=True),
-                    ft.OutlinedButton("Record cash into Reserve", on_click=lambda e: add_transaction_dialog("reserve_in"), expand=True)], wrap=True),
-            ft.Row([ft.OutlinedButton("Record Reserve withdrawal", on_click=lambda e: add_transaction_dialog("reserve_out"))]),
+            ft.ResponsiveRow([
+                ft.Container(ft.FilledButton("Add asset", icon=ft.Icons.ADD, on_click=lambda e: add_asset_dialog(),
+                                             style=ft.ButtonStyle(bgcolor=BLUE, color="white")), col={"xs":12,"sm":4}),
+                ft.Container(ft.OutlinedButton("Cash into Reserve", on_click=lambda e: add_transaction_dialog("reserve_in")),
+                             col={"xs":6,"sm":4}),
+                ft.Container(ft.OutlinedButton("Withdraw", on_click=lambda e: add_transaction_dialog("reserve_out")),
+                             col={"xs":6,"sm":4}),
+            ], spacing=8, run_spacing=8),
             panel(ft.Column([ft.Text("Savings & investment holdings", weight=ft.FontWeight.BOLD, size=16),
                              *(asset_rows or [ft.Text("No assets yet. Add cash savings or a crypto holding.", color=MUTED)])], spacing=3))
         ], spacing=12, scroll=ft.ScrollMode.AUTO, expand=True)
