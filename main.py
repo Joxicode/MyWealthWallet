@@ -15,6 +15,8 @@ ORANGE = "#C46A32"
 BG = "#F4F7FB"
 MUTED = "#718096"
 WHITE = "#FFFFFF"
+RED = "#B42318"
+BORDER = "#E8EDF4"
 
 
 def main(page: ft.Page):
@@ -35,46 +37,51 @@ def main(page: ft.Page):
         "busy": False,
     }
 
-    # -----------------------------------------
+    # =========================================
     # GENERAL HELPERS
-    # -----------------------------------------
+    # =========================================
 
     def snack(message, error=False):
         page.snack_bar = ft.SnackBar(
             content=ft.Text(str(message)),
-            bgcolor="#B42318" if error else "#176B4D",
+            bgcolor=RED if error else GREEN,
         )
         page.snack_bar.open = True
         page.update()
 
+    def close_dialog():
+        try:
+            page.pop_dialog()
+        except Exception:
+            pass
+
     def refresh_data():
-        state["transactions"] = db.list_transactions()
-        state["assets"] = db.list_assets()
+        state["transactions"] = db.list_transactions() or []
+        state["assets"] = db.list_assets() or []
 
     def header(title, subtitle=""):
-        return ft.Column(
-            [
-                ft.Text(
-                    title,
-                    size=25,
-                    weight=ft.FontWeight.BOLD,
-                    color=NAVY,
-                ),
-                ft.Text(
-                    subtitle,
-                    size=12,
-                    color=MUTED,
-                ) if subtitle else ft.Container(height=2),
-            ],
-            spacing=3,
-        )
+        controls = [
+            ft.Text(
+                title,
+                size=25,
+                weight=ft.FontWeight.BOLD,
+                color=NAVY,
+            )
+        ]
+
+        if subtitle:
+            controls.append(
+                ft.Text(subtitle, size=12, color=MUTED)
+            )
+
+        return ft.Column(controls, spacing=3)
 
     def metric(title, value, icon, color):
         return ft.Container(
             content=ft.Row(
                 [
                     ft.Container(
-                        ft.Icon(icon, color=color, size=22),
+                        content=ft.Icon(icon, color=color, size=22),
                         bgcolor=f"{color}18",
                         padding=10,
                         border_radius=12,
@@ -83,7 +90,7 @@ def main(page: ft.Page):
                         [
                             ft.Text(title, size=11, color=MUTED),
                             ft.Text(
-                                value,
+                                str(value),
                                 size=18,
                                 weight=ft.FontWeight.BOLD,
                                 color=NAVY,
@@ -98,7 +105,7 @@ def main(page: ft.Page):
             bgcolor=WHITE,
             padding=14,
             border_radius=16,
-            border=ft.border.all(1, "#E8EDF4"),
+            border=ft.border.all(1, BORDER),
             expand=True,
         )
 
@@ -108,15 +115,40 @@ def main(page: ft.Page):
             bgcolor=WHITE,
             padding=padding,
             border_radius=16,
-            border=ft.border.all(1, "#E8EDF4"),
+            border=ft.border.all(1, BORDER),
         )
 
-    def close_dialog():
-        page.pop_dialog()
+    def parse_amount(value, field_name="Amount", allow_zero=False):
+        raw = (value or "").strip().replace(",", "")
 
-    # -----------------------------------------
+        if not raw:
+            raise ValueError(f"Enter {field_name.lower()}.")
+
+        try:
+            number = Decimal(raw)
+        except InvalidOperation:
+            raise ValueError(f"Enter a valid {field_name.lower()}.")
+
+        if not number.is_finite():
+            raise ValueError(f"Enter a valid {field_name.lower()}.")
+
+        if number < 0 or (number == 0 and not allow_zero):
+            raise ValueError(
+                f"{field_name} must be "
+                f"{'zero or greater' if allow_zero else 'greater than zero'}."
+            )
+
+        return number
+
+    def safe_float(value):
+        try:
+            return float(value or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    # =========================================
     # TRANSACTION DIALOG
-    # -----------------------------------------
+    # =========================================
 
     def add_transaction_dialog(kind):
 
@@ -163,7 +195,8 @@ def main(page: ft.Page):
         category = ft.Dropdown(
             label="Category",
             options=[
-                ft.dropdown.Option(x) for x in categories
+                ft.dropdown.Option(item)
+                for item in categories
             ],
             value=default_category,
         )
@@ -180,22 +213,27 @@ def main(page: ft.Page):
             value=date.today().isoformat(),
         )
 
+        save_button = ft.FilledButton(
+            "Save",
+            bgcolor=BLUE,
+            color=WHITE,
+        )
+
         def save(e):
+            save_button.disabled = True
+            page.update()
+
             try:
-                raw_amount = (amount.value or "").strip().replace(",", "")
-
-                if not raw_amount:
-                    raise ValueError("Enter an amount.")
-
-                value = Decimal(raw_amount)
-
-                if not value.is_finite() or value <= 0:
-                    raise ValueError(
-                        "Amount must be greater than zero."
-                    )
+                value = parse_amount(amount.value)
 
                 transaction_date = (when.value or "").strip()
-                date.fromisoformat(transaction_date)
+
+                try:
+                    date.fromisoformat(transaction_date)
+                except ValueError:
+                    raise ValueError(
+                        "Enter a valid date in YYYY-MM-DD format."
+                    )
 
                 if not category.value:
                     raise ValueError("Select a category.")
@@ -204,7 +242,7 @@ def main(page: ft.Page):
                     "kind": kind,
                     "category": category.value,
                     "amount": float(value),
-                    "description": description.value or "",
+                    "description": (description.value or "").strip(),
                     "occurred_on": transaction_date,
                     "currency": PRIMARY_CURRENCY,
                 })
@@ -215,45 +253,44 @@ def main(page: ft.Page):
                 snack("Transaction saved successfully.")
 
             except (InvalidOperation, ValueError) as ex:
-                snack(str(ex) or "Enter a valid amount and date.", True)
+                save_button.disabled = False
+                snack(str(ex), True)
 
             except Exception as ex:
+                save_button.disabled = False
                 snack(f"Could not save transaction: {ex}", True)
 
-        dlg = ft.AlertDialog(
-            modal=True,
-            title=ft.Text(title_map[kind]),
-            content=ft.Column(
-                [
-                    amount,
-                    category,
-                    description,
-                    when,
+        save_button.on_click = save
+
+        page.show_dialog(
+            ft.AlertDialog(
+                modal=True,
+                title=ft.Text(title_map[kind]),
+                content=ft.Column(
+                    [
+                        amount,
+                        category,
+                        description,
+                        when,
+                    ],
+                    tight=True,
+                    width=340,
+                    scroll=ft.ScrollMode.AUTO,
+                ),
+                actions=[
+                    ft.TextButton(
+                        "Cancel",
+                        on_click=lambda e: close_dialog(),
+                    ),
+                    save_button,
                 ],
-                tight=True,
-                width=340,
-                scroll=ft.ScrollMode.AUTO,
-            ),
-            actions=[
-                ft.TextButton(
-                    "Cancel",
-                    on_click=lambda e: close_dialog(),
-                ),
-                ft.FilledButton(
-                    "Save",
-                    on_click=save,
-                    bgcolor=BLUE,
-                    color=WHITE,
-                ),
-            ],
-            actions_alignment=ft.MainAxisAlignment.END,
+                actions_alignment=ft.MainAxisAlignment.END,
+            )
         )
 
-        page.show_dialog(dlg)
-
-    # -----------------------------------------
+    # =========================================
     # ADD ASSET DIALOG
-    # -----------------------------------------
+    # =========================================
 
     def add_asset_dialog():
 
@@ -290,29 +327,44 @@ def main(page: ft.Page):
             ],
         )
 
+        save_button = ft.FilledButton(
+            "Save asset",
+            bgcolor=BLUE,
+            color=WHITE,
+        )
+
         def save(e):
+            save_button.disabled = True
+            page.update()
+
             try:
                 asset_name = (name.value or "").strip()
 
                 if not asset_name:
                     raise ValueError("Enter the asset name.")
 
-                q = Decimal((quantity.value or "").strip())
-                p = Decimal((price.value or "").strip())
-                c = Decimal((cost.value or "").strip())
+                q = parse_amount(
+                    quantity.value,
+                    "Quantity",
+                    allow_zero=True,
+                )
 
-                if not all(x.is_finite() for x in (q, p, c)):
-                    raise ValueError("Enter valid numeric values.")
+                p = parse_amount(
+                    price.value,
+                    "Current price",
+                    allow_zero=True,
+                )
 
-                if q < 0 or p < 0 or c < 0:
-                    raise ValueError(
-                        "Values cannot be negative."
-                    )
+                c = parse_amount(
+                    cost.value,
+                    "Average purchase price",
+                    allow_zero=True,
+                )
 
                 db.add_asset({
                     "asset_name": asset_name,
                     "symbol": (symbol.value or "").strip().upper(),
-                    "asset_type": asset_type.value,
+                    "asset_type": asset_type.value or "Other investment",
                     "quantity": float(q),
                     "current_price": float(p),
                     "average_cost": float(c),
@@ -324,10 +376,14 @@ def main(page: ft.Page):
                 snack("Reserve asset saved successfully.")
 
             except (InvalidOperation, ValueError) as ex:
-                snack(str(ex) or "Check your asset values.", True)
+                save_button.disabled = False
+                snack(str(ex), True)
 
             except Exception as ex:
+                save_button.disabled = False
                 snack(f"Could not save asset: {ex}", True)
+
+        save_button.on_click = save
 
         page.show_dialog(
             ft.AlertDialog(
@@ -351,19 +407,14 @@ def main(page: ft.Page):
                         "Cancel",
                         on_click=lambda e: close_dialog(),
                     ),
-                    ft.FilledButton(
-                        "Save asset",
-                        on_click=save,
-                        bgcolor=BLUE,
-                        color=WHITE,
-                    ),
+                    save_button,
                 ],
             )
         )
 
-    # -----------------------------------------
+    # =========================================
     # AUTHENTICATION SCREEN
-    # -----------------------------------------
+    # =========================================
 
     def auth_screen(is_signup=False, message="", is_error=False):
 
@@ -373,7 +424,7 @@ def main(page: ft.Page):
             label="Full name",
             width=320,
             autofocus=True,
-            text_capitalization=ft.TextCapitalization.WORDS,
+            capitalization=ft.TextCapitalization.WORDS,
         )
 
         email = ft.TextField(
@@ -399,7 +450,7 @@ def main(page: ft.Page):
 
         status = ft.Text(
             message,
-            color="#B42318" if is_error else (GREEN if message else MUTED),
+            color=RED if is_error else (GREEN if message else MUTED),
             size=12,
             text_align=ft.TextAlign.CENTER,
         )
@@ -412,9 +463,13 @@ def main(page: ft.Page):
         )
 
         def open_login(e=None):
+            if state["busy"]:
+                return
             auth_screen(False)
 
         def open_signup(e=None):
+            if state["busy"]:
+                return
             auth_screen(True)
 
         def submit(e):
@@ -436,6 +491,8 @@ def main(page: ft.Page):
                 status.color = ORANGE
                 page.update()
                 return
+
+            name_value = ""
 
             if is_signup:
 
@@ -462,6 +519,7 @@ def main(page: ft.Page):
             state["busy"] = True
             submit_button.disabled = True
             submit_button.text = "Please wait..."
+
             status.value = "Connecting securely..."
             status.color = MUTED
             page.update()
@@ -480,10 +538,10 @@ def main(page: ft.Page):
 
                     if not created_user:
                         raise RuntimeError(
-                            "Supabase did not return a new account."
+                            "Supabase did not return a new account. "
+                            "Check your Supabase authentication settings."
                         )
 
-                    # Supabase may require email verification.
                     auth_screen(
                         False,
                         "Account created successfully. Check your email "
@@ -505,9 +563,7 @@ def main(page: ft.Page):
 
             except Exception as ex:
 
-                error_message = str(ex) or "Authentication failed."
-
-                status.value = error_message
+                status.value = str(ex) or "Authentication failed."
                 status.color = ORANGE
 
                 submit_button.disabled = False
@@ -609,9 +665,9 @@ def main(page: ft.Page):
 
         page.update()
 
-    # -----------------------------------------
+    # =========================================
     # DASHBOARD
-    # -----------------------------------------
+    # =========================================
 
     def dashboard_view():
 
@@ -799,9 +855,9 @@ def main(page: ft.Page):
             expand=True,
         )
 
-    # -----------------------------------------
+    # =========================================
     # VENTURE
-    # -----------------------------------------
+    # =========================================
 
     def venture_view():
 
@@ -811,7 +867,7 @@ def main(page: ft.Page):
         ]
 
         total = sum(
-            float(x.get("amount", 0))
+            safe_float(x.get("amount"))
             for x in items
         )
 
@@ -824,9 +880,9 @@ def main(page: ft.Page):
             "Record income",
         )
 
-    # -----------------------------------------
+    # =========================================
     # EXPENSE
-    # -----------------------------------------
+    # =========================================
 
     def expense_view():
 
@@ -836,7 +892,7 @@ def main(page: ft.Page):
         ]
 
         total = sum(
-            float(x.get("amount", 0))
+            safe_float(x.get("amount"))
             for x in items
         )
 
@@ -904,28 +960,28 @@ def main(page: ft.Page):
             expand=True,
         )
 
-    # -----------------------------------------
+    # =========================================
     # RESERVE
-    # -----------------------------------------
+    # =========================================
 
     def reserve_view():
 
         assets = state["assets"]
 
         asset_total = sum(
-            float(x.get("quantity", 0))
-            * float(x.get("current_price", 0))
+            safe_float(x.get("quantity"))
+            * safe_float(x.get("current_price"))
             for x in assets
         )
 
         reserve_in = sum(
-            float(x.get("amount", 0))
+            safe_float(x.get("amount"))
             for x in state["transactions"]
             if x.get("kind") == "reserve_in"
         )
 
         reserve_out = sum(
-            float(x.get("amount", 0))
+            safe_float(x.get("amount"))
             for x in state["transactions"]
             if x.get("kind") == "reserve_out"
         )
@@ -934,16 +990,12 @@ def main(page: ft.Page):
 
         for asset in assets:
 
-            value = (
-                float(asset.get("quantity", 0))
-                * float(asset.get("current_price", 0))
-            )
+            quantity_value = safe_float(asset.get("quantity"))
+            current_price = safe_float(asset.get("current_price"))
+            average_cost = safe_float(asset.get("average_cost"))
 
-            cost_value = (
-                float(asset.get("quantity", 0))
-                * float(asset.get("average_cost", 0))
-            )
-
+            value = quantity_value * current_price
+            cost_value = quantity_value * average_cost
             pnl = value - cost_value
 
             asset_name = asset.get("asset_name", "Unnamed asset")
@@ -1001,7 +1053,7 @@ def main(page: ft.Page):
                             metric(
                                 "Asset value",
                                 money(asset_total),
-                                ft.Icons.CURRENCY_BITCOIN,
+                                ft.Icons.SAVINGS,
                                 BLUE,
                             ),
                             col={"xs": 12, "sm": 6},
@@ -1011,7 +1063,7 @@ def main(page: ft.Page):
                             metric(
                                 "Cash moved in",
                                 money(reserve_in - reserve_out),
-                                ft.Icons.SAVINGS,
+                                ft.Icons.ACCOUNT_BALANCE,
                                 GREEN,
                             ),
                             col={"xs": 12, "sm": 6},
@@ -1040,13 +1092,9 @@ def main(page: ft.Page):
                     wrap=True,
                 ),
 
-                ft.Row(
-                    [
-                        ft.OutlinedButton(
-                            "Record Reserve withdrawal",
-                            on_click=lambda e: add_transaction_dialog("reserve_out"),
-                        ),
-                    ]
+                ft.OutlinedButton(
+                    "Record Reserve withdrawal",
+                    on_click=lambda e: add_transaction_dialog("reserve_out"),
                 ),
 
                 panel(
@@ -1077,9 +1125,9 @@ def main(page: ft.Page):
             expand=True,
         )
 
-    # -----------------------------------------
+    # =========================================
     # TRANSACTION HISTORY
-    # -----------------------------------------
+    # =========================================
 
     def transaction_list(items):
 
@@ -1138,9 +1186,9 @@ def main(page: ft.Page):
             )
         )
 
-    # -----------------------------------------
+    # =========================================
     # SECTION LIST
-    # -----------------------------------------
+    # =========================================
 
     def section_list(
         title,
@@ -1178,9 +1226,9 @@ def main(page: ft.Page):
             expand=True,
         )
 
-    # -----------------------------------------
+    # =========================================
     # REPORTS
-    # -----------------------------------------
+    # =========================================
 
     def reports_view():
 
@@ -1292,9 +1340,9 @@ def main(page: ft.Page):
             expand=True,
         )
 
-    # -----------------------------------------
+    # =========================================
     # RELOAD
-    # -----------------------------------------
+    # =========================================
 
     def reload():
 
@@ -1305,9 +1353,9 @@ def main(page: ft.Page):
         except Exception as ex:
             snack(f"Could not refresh data: {ex}", True)
 
-    # -----------------------------------------
+    # =========================================
     # SIGN OUT
-    # -----------------------------------------
+    # =========================================
 
     def sign_out():
 
@@ -1328,9 +1376,9 @@ def main(page: ft.Page):
                 "You have signed out successfully.",
             )
 
-    # -----------------------------------------
+    # =========================================
     # MAIN APPLICATION RENDER
-    # -----------------------------------------
+    # =========================================
 
     def render():
 
@@ -1502,9 +1550,9 @@ def main(page: ft.Page):
 
         page.update()
 
-    # -----------------------------------------
+    # =========================================
     # SUPABASE CONNECTION CHECK
-    # -----------------------------------------
+    # =========================================
 
     if not db.ready:
 
@@ -1545,7 +1593,6 @@ def main(page: ft.Page):
 
         return
 
-    # Start at login.
     auth_screen(False)
 
 
