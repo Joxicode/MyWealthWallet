@@ -91,3 +91,8 @@ The starter app supports sign-up/sign-in, recording Venture income, Expense, Res
 - In Render, confirm `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set correctly, then redeploy.
 - Use the Supabase publishable/anon key only. Do not use the service-role key.
 - The app now displays Supabase authentication errors on the sign-in/sign-up screen instead of silently failing.
+
+
+## Sign-in screen mode fix
+
+This release fixes a screen-mode variable naming bug that could cause the app to keep displaying the sign-up form even after selecting the sign-in link. Replace the previous project files with this ZIP and redeploy.

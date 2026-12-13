@@ -127,8 +127,9 @@ def main(page: ft.Page):
         ))
 
 
-    def auth_screen(show_signup=False, message=""):
-        # Render a real, separate sign-up or sign-in screen.
+
+    def auth_screen(is_signup=False, message=""):
+        # Keep the mode flag separate from navigation callbacks.
         page.controls.clear()
         email = ft.TextField(
             label="Email address",
@@ -148,12 +149,17 @@ def main(page: ft.Page):
             can_reveal_password=True,
             width=320,
         )
-        status = ft.Text(message, color=ORANGE if message else MUTED, size=12, text_align=ft.TextAlign.CENTER)
+        status = ft.Text(
+            message,
+            color=ORANGE if message else MUTED,
+            size=12,
+            text_align=ft.TextAlign.CENTER,
+        )
 
-        def show_login(e=None):
+        def open_login(e=None):
             auth_screen(False)
 
-        def show_signup(e=None):
+        def open_signup(e=None):
             auth_screen(True)
 
         def submit(e):
@@ -166,24 +172,22 @@ def main(page: ft.Page):
                 return
 
             try:
-                if show_signup:
+                if is_signup:
                     if len(password_value) < 8:
                         raise ValueError("Use a password with at least 8 characters.")
                     if password_value != (confirm_password.value or ""):
                         raise ValueError("Your passwords do not match.")
-                    result = db.sign_up(email_value, password_value)
-                    # Supabase may require email verification before the first login.
+                    db.sign_up(email_value, password_value)
                     auth_screen(
                         False,
-                        "Account created. Check your email for a verification link if email confirmation is enabled, then sign in."
+                        "Account created. Check your email for a verification link if confirmation is enabled, then sign in."
                     )
                     return
-                else:
-                    user = db.sign_in(email_value, password_value)
-                    state["user"] = user
-                    refresh_data()
-                    render()
-                    return
+
+                user = db.sign_in(email_value, password_value)
+                state["user"] = user
+                refresh_data()
+                render()
             except Exception as ex:
                 status.value = str(ex) or "Authentication failed. Please try again."
                 status.color = ORANGE
@@ -200,21 +204,24 @@ def main(page: ft.Page):
                 color=MUTED, size=12, text_align=ft.TextAlign.CENTER
             ),
             ft.Container(height=4),
-            ft.Text("Create your account" if show_signup else "Welcome back",
-                    size=20, weight=ft.FontWeight.BOLD, color=NAVY),
+            ft.Text(
+                "Create your account" if is_signup else "Welcome back",
+                size=20, weight=ft.FontWeight.BOLD, color=NAVY
+            ),
             email,
             password,
         ]
-        if show_signup:
+        if is_signup:
             form_controls.append(confirm_password)
+
         form_controls.extend([
             ft.FilledButton(
-                "Create account" if show_signup else "Sign in",
+                "Create account" if is_signup else "Sign in",
                 on_click=submit, width=320, bgcolor=BLUE, color="white"
             ),
             ft.TextButton(
-                "Already have an account? Sign in" if show_signup else "New here? Create an account",
-                on_click=show_login if show_signup else show_signup
+                "Already have an account? Sign in" if is_signup else "New here? Create an account",
+                on_click=open_login if is_signup else open_signup
             ),
             status,
             ft.Text(
