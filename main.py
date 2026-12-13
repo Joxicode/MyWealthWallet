@@ -44,12 +44,12 @@ def main(page: ft.Page):
                 ft.Column([ft.Text(title, size=11, color=MUTED), ft.Text(value, size=18, weight=ft.FontWeight.BOLD, color=NAVY)], spacing=3, expand=True)
             ], spacing=10),
             bgcolor="white", padding=14, border_radius=16,
-            border=ft.border.all(1, "#E8EDF4"), expand=True
+            border=ft.Border.all(1, "#E8EDF4"), expand=True
         )
 
     def panel(content, padding=16):
         return ft.Container(content=content, bgcolor="white", padding=padding, border_radius=16,
-                            border=ft.border.all(1, "#E8EDF4"))
+                            border=ft.Border.all(1, "#E8EDF4"))
 
     def add_transaction_dialog(kind):
         title_map = {
@@ -60,7 +60,7 @@ def main(page: ft.Page):
         }
         amount = ft.TextField(label=f"Amount ({PRIMARY_CURRENCY})", keyboard_type=ft.KeyboardType.NUMBER)
         category = ft.Dropdown(label="Category", options=[
-            ft.dropdown.Option(x) for x in (
+            ft.DropdownOption(x) for x in (
                 ["Client project", "Software development", "Teaching / training", "Business revenue", "Remote work", "Other income"]
                 if kind == "venture" else
                 ["Personal", "Family", "Charity"]
@@ -104,7 +104,7 @@ def main(page: ft.Page):
         quantity = ft.TextField(label="Quantity", keyboard_type=ft.KeyboardType.NUMBER)
         price = ft.TextField(label="Current price per unit (₦)", keyboard_type=ft.KeyboardType.NUMBER)
         cost = ft.TextField(label="Average purchase price per unit (₦)", keyboard_type=ft.KeyboardType.NUMBER)
-        asset_type = ft.Dropdown(label="Asset type", value="Crypto", options=[ft.dropdown.Option("Crypto"), ft.dropdown.Option("Cash savings"), ft.dropdown.Option("Other investment")])
+        asset_type = ft.Dropdown(label="Asset type", value="Crypto", options=[ft.DropdownOption("Crypto"), ft.DropdownOption("Cash savings"), ft.DropdownOption("Other investment")])
         def save(e):
             try:
                 q, p, c = Decimal(quantity.value), Decimal(price.value), Decimal(cost.value)
@@ -182,7 +182,7 @@ def main(page: ft.Page):
             ft.Container(metric("Estimated net position", money(summary["net"]), ft.Icons.ACCOUNT_BALANCE, NAVY), col={"xs":12,"sm":6}),
         ], run_spacing=10, spacing=10)
         actions = ft.ResponsiveRow([
-            ft.Container(ft.FilledButton("＋ Venture income", on_click=lambda e: add_transaction_dialog("venture"), bgcolor=BLUE, color="white", expand=True), col={"xs":6,"sm":3}),
+            ft.Container(ft.FilledButton("＋ Venture income", on_click=lambda e: add_transaction_dialog("venture"), style=ft.ButtonStyle(bgcolor=BLUE, color="white"), expand=True), col={"xs":6,"sm":3}),
             ft.Container(ft.OutlinedButton("− Expense", on_click=lambda e: add_transaction_dialog("expense"), expand=True), col={"xs":6,"sm":3}),
             ft.Container(ft.OutlinedButton("＋ Reserve", on_click=lambda e: add_transaction_dialog("reserve_in"), expand=True), col={"xs":6,"sm":3}),
             ft.Container(ft.OutlinedButton("Add asset", on_click=lambda e: add_asset_dialog(), expand=True), col={"xs":6,"sm":3}),
@@ -222,7 +222,7 @@ def main(page: ft.Page):
             metric("Total utilized", money(total), ft.Icons.RECEIPT_LONG, ORANGE),
             panel(ft.Column([ft.Text("Spending by purpose", weight=ft.FontWeight.BOLD), *(group_controls or [ft.Text("No expenses recorded.", color=MUTED)])], spacing=2)),
             transaction_list(items),
-            ft.FilledButton("Record expense", icon=ft.Icons.ADD, on_click=lambda e: add_transaction_dialog("expense"), bgcolor=ORANGE)
+            ft.FilledButton("Record expense", icon=ft.Icons.ADD, on_click=lambda e: add_transaction_dialog("expense"), style=ft.ButtonStyle(bgcolor=ORANGE, color="white"))
         ], spacing=12, scroll=ft.ScrollMode.AUTO, expand=True)
 
     def reserve_view():
@@ -248,7 +248,7 @@ def main(page: ft.Page):
                 ft.Container(metric("Asset value", money(asset_total), ft.Icons.CURRENCY_BITCOIN, BLUE), col={"xs":12,"sm":6}),
                 ft.Container(metric("Cash moved in", money(reserve_in-reserve_out), ft.Icons.SAVINGS, GREEN), col={"xs":12,"sm":6})
             ], spacing=10),
-            ft.Row([ft.FilledButton("Add asset", icon=ft.Icons.ADD, on_click=lambda e: add_asset_dialog(), bgcolor=BLUE, expand=True),
+            ft.Row([ft.FilledButton("Add asset", icon=ft.Icons.ADD, on_click=lambda e: add_asset_dialog(), style=ft.ButtonStyle(bgcolor=BLUE, color="white"), expand=True),
                     ft.OutlinedButton("Record cash into Reserve", on_click=lambda e: add_transaction_dialog("reserve_in"), expand=True)], wrap=True),
             ft.Row([ft.OutlinedButton("Record Reserve withdrawal", on_click=lambda e: add_transaction_dialog("reserve_out"))]),
             panel(ft.Column([ft.Text("Savings & investment holdings", weight=ft.FontWeight.BOLD, size=16),
@@ -272,7 +272,7 @@ def main(page: ft.Page):
         return ft.Column([
             header(title, subtitle),
             panel(ft.Text(total_label, weight=ft.FontWeight.BOLD, color=NAVY)),
-            ft.FilledButton("Record income", icon=ft.Icons.ADD, on_click=add_action, bgcolor=BLUE),
+            ft.FilledButton("Record income", icon=ft.Icons.ADD, on_click=add_action, style=ft.ButtonStyle(bgcolor=BLUE, color="white")),
             transaction_list(items)
         ], spacing=12, scroll=ft.ScrollMode.AUTO, expand=True)
 
