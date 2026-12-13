@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: mywealth-wallet
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: PRIMARY_CURRENCY
+        value: NGN
