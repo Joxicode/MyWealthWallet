@@ -178,9 +178,10 @@ def main(page: ft.Page):
         summary = calculate_summary(state["transactions"], state["assets"])
         cards = ft.ResponsiveRow([
             metric("Venture income", money(summary["venture"]), ft.Icons.TRENDING_UP, GREEN, col={"xs":6,"sm":3}),
-            metric("Reserve value", money(summary["reserve"]), ft.Icons.SAVINGS, BLUE, col={"xs":6,"sm":3}),
             metric("Expense utilized", money(summary["expense"]), ft.Icons.TRENDING_DOWN, ORANGE, col={"xs":6,"sm":3}),
-            metric("Estimated net position", money(summary["net"]), ft.Icons.ACCOUNT_BALANCE, NAVY, col={"xs":6,"sm":3}),
+            metric("Available balance", money(summary["available"]), ft.Icons.ACCOUNT_BALANCE_WALLET, GREEN, col={"xs":6,"sm":3}),
+            metric("Reserve value", money(summary["reserve"]), ft.Icons.SAVINGS, BLUE, col={"xs":6,"sm":3}),
+            metric("Estimated net position", money(summary["net"]), ft.Icons.ACCOUNT_BALANCE, NAVY, col={"xs":12,"sm":12}),
         ], run_spacing=10, spacing=10)
         actions = ft.ResponsiveRow([
             ft.Container(ft.FilledButton("＋ Venture income", on_click=lambda e: add_transaction_dialog("venture"), style=ft.ButtonStyle(bgcolor=BLUE, color="white"), expand=True), col={"xs":6,"sm":3}),
@@ -289,6 +290,7 @@ def main(page: ft.Page):
             header("Reports", "Your financial position from recorded activity."),
             panel(ft.Column([
                 ft.Text("Venture", color=MUTED), ft.Text(money(summary["venture"]), size=22, weight=ft.FontWeight.BOLD),
+                ft.Divider(), ft.Text("Available balance", color=MUTED), ft.Text(money(summary["available"]), size=22, weight=ft.FontWeight.BOLD),
                 ft.Divider(), ft.Text("Reserve assets", color=MUTED), ft.Text(money(summary["reserve"]), size=22, weight=ft.FontWeight.BOLD),
                 ft.Divider(), ft.Text("Expense", color=MUTED), ft.Text(money(summary["expense"]), size=22, weight=ft.FontWeight.BOLD),
                 ft.Divider(), ft.Text("Estimated net position", color=MUTED), ft.Text(money(summary["net"]), size=24, weight=ft.FontWeight.BOLD, color=BLUE)
