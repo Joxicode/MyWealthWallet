@@ -14,8 +14,11 @@ def calculate_summary(transactions, assets):
     asset_value = sum(float(x.get("quantity", 0)) * float(x.get("current_price", 0)) for x in assets)
     reserve = asset_value + reserve_in - reserve_out
     # Net position is a tracking estimate based on recorded Venture, Expense and Reserve activity.
-    net = venture - expense + asset_value
-    return {"venture": venture, "expense": expense, "reserve": reserve, "net": net}
+    # Available balance: money still outside Reserve (income minus expenses, minus what was moved into Reserve).
+    available = venture - expense - reserve_in + reserve_out
+    # Net position = available + reserve, so moving money into Reserve never changes it; only expenses reduce it.
+    net = available + reserve
+    return {"venture": venture, "expense": expense, "reserve": reserve, "available": available, "net": net}
 
 def group_expenses(items):
     result = {}
