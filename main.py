@@ -2,6 +2,7 @@ import inspect
 import io
 import os
 import secrets
+import tempfile
 import time
 import traceback
 import flet as ft
@@ -10,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from config import APP_NAME, PRIMARY_CURRENCY
 from database import Database
 from finance import money, calculate_summary, group_expenses
+from logo import logo, show_startup, prepare_assets
 
 NAVY = "#10243A"
 BLUE = "#2563EB"
@@ -19,7 +21,8 @@ BG = "#F4F7FB"
 MUTED = "#718096"
 
 
-ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+HERE = os.path.dirname(os.path.abspath(__file__))
+ASSETS_DIR = os.path.join(tempfile.gettempdir(), "mywealth_assets")   # built at start-up by logo.prepare_assets()
 STATEMENT_DIR = os.path.join(ASSETS_DIR, "statements")
 KIND_LABELS = {"venture": "Venture income", "expense": "Expense", "reserve_in": "Moved to Reserve",
                "reserve_out": "Withdrawn from Reserve"}
@@ -155,6 +158,8 @@ def main(page: ft.Page):
     page.padding = 0
     page.window_min_width = 360
     page.window_min_height = 640
+
+    show_startup(page, BG)      # boot screen, then splash screen (see logo.py)
 
     db = Database()
     state = {"user": None, "section": "Dashboard", "transactions": [], "assets": []}
@@ -581,8 +586,7 @@ def main(page: ft.Page):
         top_bar = ft.Container(
             content=ft.Row([
                 ft.Row([
-                    ft.Container(ft.Icon(ft.Icons.ACCOUNT_BALANCE_WALLET, color="white", size=20),
-                                 bgcolor=BLUE, padding=7, border_radius=10),
+                    logo(36),
                     ft.Text("MyWealth", color="white", weight=ft.FontWeight.BOLD, size=17),
                 ], spacing=8),
                 ft.Row([
@@ -638,5 +642,6 @@ def main(page: ft.Page):
     auth_screen()
 
 if __name__ == "__main__":
+    prepare_assets(ASSETS_DIR, os.path.join(HERE, "assets"))   # boot logo, favicon, icons (own PNGs in ./assets win)
     os.makedirs(STATEMENT_DIR, exist_ok=True)
     ft.run(main, assets_dir=ASSETS_DIR)
