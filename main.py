@@ -126,51 +126,117 @@ def main(page: ft.Page):
             actions=[ft.TextButton("Cancel", on_click=lambda e: page.pop_dialog()), ft.FilledButton("Save asset", on_click=save)]
         ))
 
-    def auth_screen():
-        email = ft.TextField(label="Email", keyboard_type=ft.KeyboardType.EMAIL)
-        password = ft.TextField(label="Password", password=True, can_reveal_password=True)
-        mode = {"signup": False}
-        status = ft.Text("Sign in to your private finance wallet.", color=MUTED, size=12)
+
+    def auth_screen(show_signup=False, message=""):
+        # Render a real, separate sign-up or sign-in screen.
+        page.controls.clear()
+        email = ft.TextField(
+            label="Email address",
+            keyboard_type=ft.KeyboardType.EMAIL,
+            autofocus=True,
+            width=320,
+        )
+        password = ft.TextField(
+            label="Password (minimum 8 characters)",
+            password=True,
+            can_reveal_password=True,
+            width=320,
+        )
+        confirm_password = ft.TextField(
+            label="Confirm password",
+            password=True,
+            can_reveal_password=True,
+            width=320,
+        )
+        status = ft.Text(message, color=ORANGE if message else MUTED, size=12, text_align=ft.TextAlign.CENTER)
+
+        def show_login(e=None):
+            auth_screen(False)
+
+        def show_signup(e=None):
+            auth_screen(True)
+
         def submit(e):
+            email_value = (email.value or "").strip().lower()
+            password_value = password.value or ""
+            if not email_value or not password_value:
+                status.value = "Enter your email address and password."
+                status.color = ORANGE
+                page.update()
+                return
+
             try:
-                if mode["signup"]:
-                    result = db.sign_up(email.value.strip(), password.value)
-                    if result:
-                        status.value = "Account created. If email confirmation is enabled, confirm your email then sign in."
-                        mode["signup"] = False
-                        toggle.text = "Create account"
-                    else:
-                        status.value = "Account created. Sign in when ready."
+                if show_signup:
+                    if len(password_value) < 8:
+                        raise ValueError("Use a password with at least 8 characters.")
+                    if password_value != (confirm_password.value or ""):
+                        raise ValueError("Your passwords do not match.")
+                    result = db.sign_up(email_value, password_value)
+                    # Supabase may require email verification before the first login.
+                    auth_screen(
+                        False,
+                        "Account created. Check your email for a verification link if email confirmation is enabled, then sign in."
+                    )
+                    return
                 else:
-                    user = db.sign_in(email.value.strip(), password.value)
+                    user = db.sign_in(email_value, password_value)
                     state["user"] = user
                     refresh_data()
                     render()
                     return
-                page.update()
             except Exception as ex:
-                status.value = str(ex)
+                status.value = str(ex) or "Authentication failed. Please try again."
+                status.color = ORANGE
                 page.update()
-        def toggle_mode(e):
-            mode["signup"] = not mode["signup"]
-            toggle.text = "Back to sign in" if mode["signup"] else "Create account"
-            submit_btn.text = "Create account" if mode["signup"] else "Sign in"
-            status.value = "Create your private account." if mode["signup"] else "Sign in to your private finance wallet."
-            page.update()
-        toggle = ft.TextButton("Create account", on_click=toggle_mode)
-        submit_btn = ft.FilledButton("Sign in", on_click=submit, width=300)
-        page.controls.clear()
-        page.add(ft.Container(
-            content=ft.Column([
-                ft.Container(ft.Icon(ft.Icons.ACCOUNT_BALANCE_WALLET, size=42, color="white"),
-                             bgcolor=BLUE, padding=18, border_radius=18),
-                ft.Text(APP_NAME, size=28, weight=ft.FontWeight.BOLD, color=NAVY),
-                ft.Text("Earn through Venture. Build through Reserve. Live and give through Expense.", color=MUTED, size=12),
-                ft.Container(height=10), email, password, submit_btn, toggle, status,
-                ft.Text("Your records are private to your signed-in account.", size=10, color=MUTED)
-            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=14, width=340),
-            alignment=ft.Alignment.CENTER, expand=True, padding=24
-        ))
+
+        form_controls = [
+            ft.Container(
+                content=ft.Icon(ft.Icons.ACCOUNT_BALANCE_WALLET, size=38, color="white"),
+                bgcolor=BLUE, padding=16, border_radius=16
+            ),
+            ft.Text(APP_NAME, size=27, weight=ft.FontWeight.BOLD, color=NAVY),
+            ft.Text(
+                "Earn through Venture. Build through Reserve. Live and give through Expense.",
+                color=MUTED, size=12, text_align=ft.TextAlign.CENTER
+            ),
+            ft.Container(height=4),
+            ft.Text("Create your account" if show_signup else "Welcome back",
+                    size=20, weight=ft.FontWeight.BOLD, color=NAVY),
+            email,
+            password,
+        ]
+        if show_signup:
+            form_controls.append(confirm_password)
+        form_controls.extend([
+            ft.FilledButton(
+                "Create account" if show_signup else "Sign in",
+                on_click=submit, width=320, bgcolor=BLUE, color="white"
+            ),
+            ft.TextButton(
+                "Already have an account? Sign in" if show_signup else "New here? Create an account",
+                on_click=show_login if show_signup else show_signup
+            ),
+            status,
+            ft.Text(
+                "Private account access. Your financial records are protected by Supabase Row Level Security.",
+                size=10, color=MUTED, text_align=ft.TextAlign.CENTER
+            )
+        ])
+        page.add(
+            ft.Container(
+                content=ft.Column(
+                    form_controls,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    spacing=13,
+                    width=340,
+                    scroll=ft.ScrollMode.AUTO,
+                ),
+                alignment=ft.Alignment.CENTER,
+                expand=True,
+                padding=24,
+            )
+        )
         page.update()
 
     def dashboard_view():
@@ -362,7 +428,7 @@ def main(page: ft.Page):
             alignment=ft.Alignment.CENTER, expand=True, padding=30
         ))
         return
-    auth_screen()
+    auth_screen(False)
 
 if __name__ == "__main__":
     ft.run(main)

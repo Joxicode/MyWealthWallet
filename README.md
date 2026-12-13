@@ -80,3 +80,14 @@ flet run --web --port 8550 main.py
 ## Current scope
 
 The starter app supports sign-up/sign-in, recording Venture income, Expense, Reserve cash movements, adding savings/crypto assets, and basic reports. Editing/deleting records, recurring entries, automatic price feeds, exports, budgets and advanced charts are future enhancements.
+
+
+## Authentication troubleshooting
+
+- The sign-up screen is a separate screen. Use **New here? Create an account** to open it.
+- Sign-up requires a valid email and a password of at least 8 characters; the confirmation field must match.
+- If Supabase email confirmation is enabled, create the account, open the verification email, confirm it, then return to the app and sign in.
+- In Supabase, check **Authentication > Users** to confirm that the account was created.
+- In Render, confirm `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set correctly, then redeploy.
+- Use the Supabase publishable/anon key only. Do not use the service-role key.
+- The app now displays Supabase authentication errors on the sign-in/sign-up screen instead of silently failing.
