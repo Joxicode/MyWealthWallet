@@ -1,6 +1,11 @@
+import inspect
+import io
+import os
+import secrets
+import time
 import traceback
 import flet as ft
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from config import APP_NAME, PRIMARY_CURRENCY
 from database import Database
@@ -12,6 +17,136 @@ GREEN = "#16845B"
 ORANGE = "#C46A32"
 BG = "#F4F7FB"
 MUTED = "#718096"
+
+
+ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+STATEMENT_DIR = os.path.join(ASSETS_DIR, "statements")
+KIND_LABELS = {"venture": "Venture income", "expense": "Expense", "reserve_in": "Moved to Reserve",
+               "reserve_out": "Withdrawn from Reserve"}
+
+
+def pdf_money(value):
+    return f"NGN {float(value):,.2f}"
+
+
+def build_statement_pdf(year, month, email, transactions, assets):
+    """Builds a structured one-month statement and returns the PDF as bytes."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
+
+    start = f"{year:04d}-{month:02d}-01"
+    nxt = f"{year + (month == 12):04d}-{(month % 12) + 1:02d}-01"
+    day = lambda t: str(t.get("occurred_on", ""))[:10]
+    prior = [t for t in transactions if day(t) < start]
+    month_tx = sorted([t for t in transactions if start <= day(t) < nxt], key=day)
+    through = [t for t in transactions if day(t) < nxt]
+
+    opening = calculate_summary(prior, [])
+    activity = calculate_summary(month_tx, [])
+    closing = calculate_summary(through, assets)
+    expenses = group_expenses([t for t in month_tx if t["kind"] == "expense"])
+    month_name = datetime(year, month, 1).strftime("%B %Y")
+
+    navy, blue, grey, line = colors.HexColor("#10243A"), colors.HexColor("#2563EB"), colors.HexColor("#718096"), colors.HexColor("#E2E8F0")
+    h2 = ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=12, textColor=navy, spaceBefore=14, spaceAfter=6)
+    small = ParagraphStyle("small", fontName="Helvetica", fontSize=8, textColor=grey, leading=11)
+    cell = ParagraphStyle("cell", fontName="Helvetica", fontSize=8.5, leading=11)
+
+    def table(rows, widths, header=True, right_cols=(), bold_last=False):
+        t = Table(rows, colWidths=widths, repeatRows=1 if header else 0)
+        style = [("FONTNAME", (0, 0), (-1, -1), "Helvetica"), ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 5),
+                 ("BOTTOMPADDING", (0, 0), (-1, -1), 5), ("LINEBELOW", (0, 0), (-1, -1), 0.4, line)]
+        if header:
+            style += [("BACKGROUND", (0, 0), (-1, 0), navy), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                      ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold")]
+        for c in right_cols:
+            style.append(("ALIGN", (c, 0), (c, -1), "RIGHT"))
+        if bold_last:
+            style += [("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F1F5F9"))]
+        t.setStyle(TableStyle(style))
+        return t
+
+    def page_frame(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(grey)
+        canvas.drawString(18 * mm, 10 * mm, "MyWealth monthly statement - generated from recorded activity. Not a bank statement.")
+        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Page {doc.page}")
+        canvas.restoreState()
+
+    story = []
+    banner = Table([[Paragraph('<font color="white" size="18"><b>MyWealth</b></font>', cell),
+                     Paragraph(f'<para align="right"><font color="white" size="11"><b>Monthly Statement</b></font><br/>'
+                               f'<font color="#CBD5E1" size="9">{month_name}</font></para>', cell)]],
+                   colWidths=[85 * mm, 89 * mm])
+    banner.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), navy), ("TOPPADDING", (0, 0), (-1, -1), 12),
+                                ("BOTTOMPADDING", (0, 0), (-1, -1), 12), ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                                ("RIGHTPADDING", (0, 0), (-1, -1), 12), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    story += [banner, Spacer(1, 8)]
+    story.append(Paragraph(f"Account: <b>{email}</b> &nbsp;&nbsp;|&nbsp;&nbsp; Period: 1 {month_name.split()[0]} to "
+                           f"end of {month_name} &nbsp;&nbsp;|&nbsp;&nbsp; Generated: {date.today():%d %b %Y}", small))
+
+    # Summary
+    story.append(Paragraph("Statement summary", h2))
+    rows = [["Item", "Amount"],
+            ["Opening available balance", pdf_money(opening["available"])],
+            ["+ Venture income", pdf_money(activity["venture"])],
+            ["- Expenses", pdf_money(activity["expense"])],
+            ["- Moved into Reserve", pdf_money(sum(float(t["amount"]) for t in month_tx if t["kind"] == "reserve_in"))],
+            ["+ Withdrawn from Reserve", pdf_money(sum(float(t["amount"]) for t in month_tx if t["kind"] == "reserve_out"))],
+            ["Closing available balance", pdf_money(closing["available"])]]
+    story.append(table(rows, [120 * mm, 54 * mm], right_cols=(1,), bold_last=True))
+    story.append(Spacer(1, 6))
+    rows = [["Position at month end", "Amount"],
+            ["Available balance", pdf_money(closing["available"])],
+            ["Reserve value (cash moved in + assets)", pdf_money(closing["reserve"])],
+            ["Estimated net position", pdf_money(closing["net"])]]
+    story.append(table(rows, [120 * mm, 54 * mm], right_cols=(1,), bold_last=True))
+    story.append(Paragraph("Asset holdings are valued at their latest recorded prices, not month-end prices.", small))
+
+    # Expense allocation
+    story.append(Paragraph("Expense allocation", h2))
+    if expenses:
+        total = sum(expenses.values()) or 1
+        rows = [["Category", "Share", "Amount"]] + [[k, f"{v / total:.0%}", pdf_money(v)] for k, v in
+                                                       sorted(expenses.items(), key=lambda kv: -kv[1])]
+        rows.append(["Total", "100%", pdf_money(sum(expenses.values()))])
+        story.append(table(rows, [100 * mm, 20 * mm, 54 * mm], right_cols=(1, 2), bold_last=True))
+    else:
+        story.append(Paragraph("No expenses recorded this month.", small))
+
+    # Reserve holdings
+    if assets:
+        story.append(Paragraph("Reserve holdings", h2))
+        rows = [["Asset", "Type", "Quantity", "Price", "Value"]]
+        for a in assets:
+            q, p = float(a.get("quantity", 0)), float(a.get("current_price", 0))
+            rows.append([a.get("asset_name", ""), a.get("asset_type", ""), f"{q:,.6g}", pdf_money(p), pdf_money(q * p)])
+        story.append(table(rows, [50 * mm, 32 * mm, 28 * mm, 32 * mm, 32 * mm], right_cols=(2, 3, 4)))
+
+    # Transactions
+    story.append(Paragraph("Transactions", h2))
+    if month_tx:
+        rows = [["Date", "Type", "Category", "Description", "Amount"]]
+        for t in month_tx:
+            sign = "+" if t["kind"] in ("venture", "reserve_out") else "-"
+            rows.append([day(t), KIND_LABELS.get(t["kind"], t["kind"]), Paragraph(str(t.get("category", "")), cell),
+                         Paragraph(str(t.get("description") or ""), cell), f"{sign}{pdf_money(t['amount'])}"])
+        story.append(table(rows, [22 * mm, 40 * mm, 27 * mm, 45 * mm, 40 * mm], right_cols=(4,)))
+        story.append(Paragraph("Moves into or out of Reserve change Available balance and Reserve value equally, so they do not change net position.", small))
+    else:
+        story.append(Paragraph("No transactions recorded this month.", small))
+
+    buffer = io.BytesIO()
+    SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=15 * mm,
+                      bottomMargin=18 * mm, title=f"MyWealth statement {month_name}", author="MyWealth"
+                      ).build(story, onFirstPage=page_frame, onLaterPages=page_frame)
+    return buffer.getvalue()
+
 
 def main(page: ft.Page):
     page.title = APP_NAME
@@ -286,8 +421,46 @@ def main(page: ft.Page):
     def reports_view():
         summary = calculate_summary(state["transactions"], state["assets"])
         groups = group_expenses([x for x in state["transactions"] if x["kind"]=="expense"])
+        today = date.today()
+        months = []
+        y, m = today.year, today.month
+        for _ in range(12):
+            months.append((y, m))
+            y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+        month_pick = ft.Dropdown(label="Statement month", value=f"{months[0][0]}-{months[0][1]:02d}",
+                                 options=[ft.DropdownOption(f"{yy}-{mm:02d}", datetime(yy, mm, 1).strftime("%B %Y"))
+                                          for yy, mm in months])
+
+        async def print_statement(e):
+            try:
+                yy, mm = [int(x) for x in month_pick.value.split("-")]
+                data = build_statement_pdf(yy, mm, state["user"].get("email", ""), state["transactions"], state["assets"])
+                os.makedirs(STATEMENT_DIR, exist_ok=True)
+                for old_name in os.listdir(STATEMENT_DIR):          # keep the folder tidy
+                    path = os.path.join(STATEMENT_DIR, old_name)
+                    if time.time() - os.path.getmtime(path) > 900:
+                        os.remove(path)
+                name = f"{secrets.token_urlsafe(24)}.pdf"             # unguessable link
+                with open(os.path.join(STATEMENT_DIR, name), "wb") as fh:
+                    fh.write(data)
+                result = page.launch_url(f"/statements/{name}")
+                if inspect.isawaitable(result):
+                    await result
+                snack("Statement ready. If it did not open, allow pop-ups and tap again.")
+            except Exception as ex:
+                print(traceback.format_exc(), flush=True)
+                snack(f"Could not create statement: {ex}", True)
+
         return ft.Column([
             header("Reports", "Your financial position from recorded activity."),
+            panel(ft.Column([
+                ft.Text("Monthly statement", weight=ft.FontWeight.BOLD),
+                ft.Text("A structured PDF of one month: summary, expenses, holdings and every transaction.",
+                        size=12, color=MUTED),
+                month_pick,
+                ft.FilledButton("Print monthly statement (PDF)", icon=ft.Icons.PICTURE_AS_PDF, on_click=print_statement,
+                                style=ft.ButtonStyle(bgcolor=BLUE, color="white")),
+            ], spacing=10)),
             panel(ft.Column([
                 ft.Text("Venture", color=MUTED), ft.Text(money(summary["venture"]), size=22, weight=ft.FontWeight.BOLD),
                 ft.Divider(), ft.Text("Available balance", color=MUTED), ft.Text(money(summary["available"]), size=22, weight=ft.FontWeight.BOLD),
@@ -465,4 +638,5 @@ def main(page: ft.Page):
     auth_screen()
 
 if __name__ == "__main__":
-    ft.run(main)
+    os.makedirs(STATEMENT_DIR, exist_ok=True)
+    ft.run(main, assets_dir=ASSETS_DIR)
