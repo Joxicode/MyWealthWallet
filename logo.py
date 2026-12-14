@@ -24,8 +24,8 @@ import flet as ft
 BRAND_NAME = "MyWealth"
 TAGLINE = "Venture  ·  Reserve  ·  Expense"
 BOOT_TEXT = "Starting MyWealth..."
-BOOT_SECONDS = 10      # boot screen: logo + spinner, shown first
-SPLASH_SECONDS = 15    # splash screen: animated logo + tagline, shown second
+BOOT_SECONDS = 3    # boot screen: logo + spinner, shown first
+SPLASH_SECONDS = 5     # splash screen: animated logo + tagline, shown second
 
 BLUE = "#2563EB"
 NAVY = "#10243A"
